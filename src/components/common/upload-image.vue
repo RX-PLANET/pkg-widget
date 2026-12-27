@@ -27,9 +27,9 @@
 
 <script>
 import {buildOssSuffix} from "@2kog/pkg-common/utils/common";
-import cloneDeep from "lodash/cloneDeep";
 export default {
     name: "UploadImage",
+    emits: ["update", "error"],
     props: {
         // 图片地址
         url: {
@@ -95,11 +95,7 @@ export default {
     watch: {
         url: {
             handler: function (val) {
-                if (val?.startsWith("http") || val?.startsWith("data:")) {
-                    this.data = val;
-                    return;
-                }
-                this.data = val && this.getAvatar(this.domain + val) || cloneDeep(this.defaultAvatar);
+                this.data = val ? this.getAvatar(val) : this.defaultAvatar;
             },
             immediate: true,
         }
@@ -109,28 +105,36 @@ export default {
             this.$refs.uploadInput.dispatchEvent(new MouseEvent("click"));
         },
         getAvatar(url) {
-            const size = this.size.map(item => item * 2)
-            return url ? url + buildOssSuffix(size) : "";
+            if (!url || /^(https?:|data:|blob:|\/\/)/i.test(url)) return url;
+            const size = this.size.map((item) => item * 2);
+            return this.domain + url + buildOssSuffix(size);
         },
-        add: function (e) {
-            this.file = e.target.files[0];
-            // this.data = window.URL.createObjectURL(this.file);
-            // this.$emit("update", this.file);
+        async add(e) {
+            const input = e.target;
+            const file = input.files?.[0];
+            if (!file || this.loading) return;
+
+            this.file = file;
             this.loading = true;
-            this.uploadFn(this.file)
-                .then((res) => {
-                    this.data = this.getAvatar(this.domain + res.data.data);
-                    this.$emit("update", res.data.data);
-                })
-                .finally(() => {
-                    this.loading = false;
-                });
+            try {
+                const res = await this.uploadFn(file);
+                const url = res?.data?.data;
+                if (typeof url !== "string" || !url.trim()) {
+                    throw new Error("上传结果缺少图片地址");
+                }
+                this.data = this.getAvatar(url);
+                this.$emit("update", url);
+            } catch (error) {
+                this.$emit("error", error);
+            } finally {
+                input.value = "";
+                this.loading = false;
+            }
         },
         remove: function () {
             this.$refs.uploadInput.value = "";
             this.data = "";
-            this.data.startsWith("blob:") &&
-                window.URL.revokeObjectURL(this.data);
+            this.file = null;
             this.$emit("update", "");
         },
     },

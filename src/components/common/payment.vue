@@ -239,6 +239,9 @@ export default {
             checking: false,
 
             // 轮询定时器
+            processId: 0,
+            qrcodeRequestId: 0,
+            successTimer: null,
             orderPollingTimer: null,
             paymentPollingTimer: null,
             orderPollingRetries: 0,
@@ -302,6 +305,7 @@ export default {
             return payI18n.global.t(key);
         },
         async startPaymentProcess() {
+            this.resetPaymentState();
             this.loading = true;
             this.errorMsg = "";
             await this.createOrder();
@@ -320,6 +324,7 @@ export default {
         },
 
         resetPaymentState() {
+            this.clearAllTimers();
             this.pendingOrderId = null;
             this.paymentId = null;
             this.price = null;
@@ -336,8 +341,10 @@ export default {
 
         // ===== 支付流程 =====
         async createOrder() {
+            const processId = this.processId;
             try {
                 const res = await this.api.createOrder(this.orderParams);
+                if (processId !== this.processId) return;
                 if (res && res.id) {
                     this.pendingOrderId = res.id;
                     this.startOrderPolling();
@@ -345,13 +352,17 @@ export default {
                     throw new Error(this.texts.createOrderFailed);
                 }
             } catch (err) {
+                if (processId !== this.processId) return;
                 this.handleError(this.texts.createOrderFailed, err);
             }
         },
         startOrderPolling() {
+            this.clearTimer("order");
             this.orderPollingRetries = 0;
-
-            this.orderPollingTimer = setInterval(async () => {
+            let pending = false;
+            const timer = setInterval(async () => {
+                if (pending || timer !== this.orderPollingTimer) return;
+                pending = true;
                 try {
                     this.orderPollingRetries++;
 
@@ -367,6 +378,7 @@ export default {
                         this.pendingOrderId,
                     );
 
+                    if (timer !== this.orderPollingTimer) return;
                     if (response && response.status === 2) {
                         this.clearTimer("order");
                         this.paymentId = response.payment_id;
@@ -380,11 +392,15 @@ export default {
                     }
                 } catch (err) {
                     console.error("Failed to poll order status:", err);
+                } finally {
+                    pending = false;
                 }
             }, this.pollingConfig.orderInterval);
+            this.orderPollingTimer = timer;
         },
         async getPaymentQrcode() {
-            if (!this.paymentId) return;
+            if (!this.paymentId || this.paymentSuccess) return;
+            const requestId = ++this.qrcodeRequestId;
 
             this.loading = true;
             this.errorMsg = "";
@@ -402,6 +418,7 @@ export default {
                     params,
                 );
 
+                if (requestId !== this.qrcodeRequestId) return;
                 if (response) {
                     this.qrcode = response.qrcode || response;
                     this.longUrl = response.long_url || response.longUrl;
@@ -415,14 +432,18 @@ export default {
                     throw new Error(this.texts.getQrcodeFailed);
                 }
             } catch (err) {
+                if (requestId !== this.qrcodeRequestId) return;
                 this.handleError(this.texts.getQrcodeFailed, err);
             }
         },
 
         startPaymentPolling() {
+            this.clearTimer("payment");
             this.paymentPollingRetries = 0;
-
-            this.paymentPollingTimer = setInterval(async () => {
+            let pending = false;
+            const timer = setInterval(async () => {
+                if (pending || timer !== this.paymentPollingTimer) return;
+                pending = true;
                 try {
                     this.paymentPollingRetries++;
 
@@ -440,10 +461,14 @@ export default {
                         this.paymentId,
                     );
 
+                    if (timer !== this.paymentPollingTimer) return;
                     if (response && response.status === 1) {
                         this.clearTimer("payment");
                         this.paymentSuccess = true;
-                        setTimeout(() => {
+                        this.qrcodeRequestId++;
+                        this.loading = false;
+                        this.successTimer = setTimeout(() => {
+                            this.successTimer = null;
                             this.$emit("success", {
                                 paymentId: this.paymentId,
                                 orderId: this.pendingOrderId,
@@ -456,8 +481,11 @@ export default {
                     }
                 } catch (err) {
                     console.error("Failed to poll payment status:", err);
+                } finally {
+                    pending = false;
                 }
             }, this.pollingConfig.paymentInterval);
+            this.paymentPollingTimer = timer;
         },
 
         // ===== 工具方法 =====
@@ -481,6 +509,11 @@ export default {
         },
 
         clearAllTimers() {
+            // 作废已发出但尚未返回的订单和二维码请求。
+            this.processId++;
+            this.qrcodeRequestId++;
+            clearTimeout(this.successTimer);
+            this.successTimer = null;
             this.clearTimer("order");
             this.clearTimer("payment");
         },

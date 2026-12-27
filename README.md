@@ -1,11 +1,19 @@
-# 前端公共组件
+# @2kog/pkg-widget
 
-公共组件
+RxPlanet 的 Vue 3 公共组件，提供单图上传、语言与电话区号选择、支付和基础展示组件。
 
-## Step.1 Install
-
-```
-$ npm install @2kog/pkg-widget --save
+```sh
+npm install @2kog/pkg-widget
 ```
 
-## Step.2 Import
+按源码路径导入，交给宿主编译 Vue 单文件组件和 Less。包未声明统一入口。
+
+```js
+import UploadImage from "@2kog/pkg-widget/src/components/common/upload-image.vue";
+```
+
+- [组件职责、上传示例、支付接口与本地验证](docs/agents/components.md)
+- [项目协作规范](AGENTS.md)
+- [示例应用初始化](src/main.js) 与 [Vite 配置](vite.config.js)
+
+本仓库的 `npm run build` 构建示例站。接入时按宿主目录调整 Less 导入路径，示例站的支付代理仅服务于演示。离线验证请使用模拟请求。
