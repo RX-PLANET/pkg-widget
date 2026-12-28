@@ -9,8 +9,11 @@ npm install @2kog/pkg-widget
 按源码路径导入，交给宿主编译 Vue 单文件组件和 Less。包未声明统一入口。
 
 ```js
+import LanguageDropdown from "@2kog/pkg-widget/src/components/common/language-dropdown.vue";
 import UploadImage from "@2kog/pkg-widget/src/components/common/upload-image.vue";
 ```
+
+在深色顶栏使用 `<LanguageDropdown :lang="lang" label="语言" dark @change="onLangChange" />`。浅色背景省略 `dark`。宿主负责在回调中同步语言。
 
 - [组件职责、上传示例、支付接口与本地验证](docs/agents/components.md)
 - [项目协作规范](AGENTS.md)

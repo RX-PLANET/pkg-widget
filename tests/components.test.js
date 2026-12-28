@@ -18,7 +18,18 @@ const load = async (name) =>
     (await server.ssrLoadModule("/src/components/common/" + name + ".vue")).default;
 const Upload = await load("upload-image");
 const Payment = await load("payment");
+const LanguageDropdown = await load("language-dropdown");
 await server.close();
+
+test("language dropdown displays the host locale and falls back to its code", () => {
+    const vm = instance(LanguageDropdown, { lang: "zh-CN" });
+    const name = () => LanguageDropdown.computed.languageName.call(vm);
+    assert.equal(name(), "简体中文");
+    vm.lang = "en-US";
+    assert.equal(name(), "English");
+    vm.lang = "unknown";
+    assert.equal(name(), "unknown");
+});
 
 function instance(component, props) {
     const events = [];

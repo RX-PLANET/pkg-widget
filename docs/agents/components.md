@@ -11,6 +11,7 @@
 | [card-header.vue](../../src/components/common/card-header.vue) | title 显示标题，right 具名插槽放操作 |
 | [logo.vue](../../src/components/common/logo.vue) | 当前固定加载 iruxu.svg，传 app 不会换图 |
 | [lang-select.vue](../../src/components/common/lang-select.vue)、[lang-select-v2.vue](../../src/components/common/lang-select-v2.vue) | lang、showFlag、showName、optionsWithFlag 控制选择与展示。切换时触发 change，并更新 $i18n.locale 和 User.setLocale |
+| [language-dropdown.vue](../../src/components/common/language-dropdown.vue) | 0.1.27 新增。传入 lang 和可选的无障碍标签 label，深色背景传 dark。change 返回语言代码，由宿主更新 lang、国际化及用户偏好。800px 及以下隐藏语言名 |
 | [phone-code-select.vue](../../src/components/common/phone-code-select.vue) | v-model 绑定电话区号 dialCode，多个国家可能共用同一区号，不能据此唯一确定 ISO 国家码 |
 | [upload-image.vue](../../src/components/common/upload-image.vue) | 单图预览、调用上传函数、通知父表单更新 |
 | [payment.vue](../../src/components/common/payment.vue) | 内嵌订单与支付轮询，接收 api 对象 |
