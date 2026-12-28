@@ -10,12 +10,76 @@
 | --- | --- |
 | [card-header.vue](../../src/components/common/card-header.vue) | title 显示标题，right 具名插槽放操作 |
 | [logo.vue](../../src/components/common/logo.vue) | 当前固定加载 iruxu.svg，传 app 不会换图 |
+| [google-one-tap.vue](../../src/components/common/google-one-tap.vue) | 0.1.28 新增。注入 getChallenge，接收 credential 事件，由宿主完成登录 |
 | [lang-select.vue](../../src/components/common/lang-select.vue)、[lang-select-v2.vue](../../src/components/common/lang-select-v2.vue) | lang、showFlag、showName、optionsWithFlag 控制选择与展示。切换时触发 change，并更新 $i18n.locale 和 User.setLocale |
 | [language-dropdown.vue](../../src/components/common/language-dropdown.vue) | 0.1.27 新增。传入 lang 和可选的无障碍标签 label，深色背景传 dark。change 返回语言代码，由宿主更新 lang、国际化及用户偏好。800px 及以下隐藏语言名 |
 | [phone-code-select.vue](../../src/components/common/phone-code-select.vue) | v-model 绑定电话区号 dialCode，多个国家可能共用同一区号，不能据此唯一确定 ISO 国家码 |
 | [upload-image.vue](../../src/components/common/upload-image.vue) | 单图预览、调用上传函数、通知父表单更新 |
 | [payment.vue](../../src/components/common/payment.vue) | 内嵌订单与支付轮询，接收 api 对象 |
 | [pay.vue](../../src/components/common/pay.vue) | 弹窗通过 v-model、apiRequest 和 done、cancel 等事件接入，见 [弹窗示例](../../src/demo/pay-dialog-demo.vue) |
+
+## Google One Tap
+
+在未登录的 HTTPS 顶层页面挂载一次。桌面端通常在右上方显示，位置和是否展示由 Google 或浏览器决定。
+保留手动登录入口。用户选择其他方式时将 `enabled` 置为 `false` 或调用 `cancel()`。
+页面卸载、KeepAlive 停用、挑战过期时组件会取消提示并忽略旧回调。禁用后再启用会申请新的挑战。
+不要在同一页面另行初始化 GIS，或将 ID token 写入 URL、缓存和日志。
+
+示例中的 `uc` 是宿主配置的请求器，带 `/api/uc` 前缀并处理 UC 业务错误。宿主需把
+`signedIn` 绑定到实际登录态，在 `success` 后复用本应用的会话保存与安全回跳逻辑。
+
+```vue
+<template>
+    <GoogleOneTap :enabled="!signedIn && !manual && !busy" :get-challenge="getChallenge" @credential="exchange" />
+    <button :disabled="busy" @click="manual = true">使用其他方式登录</button>
+</template>
+
+<script>
+import GoogleOneTap from "@2kog/pkg-widget/src/components/common/google-one-tap.vue";
+import { uc } from "@/service/http";
+
+const path = "/user/union/google/one-tap";
+const params = { app: "2kog", lang: "zh-CN" };
+export default {
+    components: { GoogleOneTap },
+    props: { signedIn: Boolean },
+    emits: ["success", "failed"],
+    data() {
+        return { manual: false, busy: false, request: null };
+    },
+    beforeUnmount() {
+        this.request?.abort();
+    },
+    methods: {
+        async getChallenge({ signal }) {
+            const response = await uc.post(path + "/challenge", {}, { params, signal });
+            return response.data.data;
+        },
+        async exchange(payload) {
+            if (this.signedIn || this.manual || this.busy) return;
+            this.busy = true;
+            const request = new AbortController();
+            this.request = request;
+            try {
+                const response = await uc.post(path, payload, { params, signal: request.signal });
+                if (!request.signal.aborted && !this.signedIn) this.$emit("success", response.data.data);
+            } catch {
+                if (!request.signal.aborted) this.$emit("failed");
+            } finally {
+                this.manual = true;
+                this.busy = false;
+            }
+        },
+    },
+};
+</script>
+```
+
+- `getChallenge({ signal })` 返回 `{ client_id, nonce, expires_in }`，有效期按秒计。两次请求使用相同的来源、应用和语言。
+- `credential` 仅发出一次 `{ credential, nonce }`。宿主提交给 UC 验签，成功后收到 `{ token, user }`。不要将 Google 的 ID token 当作应用令牌。
+- `error` 只传递出错阶段 `sdk`、`challenge`、`prompt` 或 `credential`。网络不通时正常展示原登录表单。用户忽略提示或浏览器抑制提示时不一定有事件。
+- 新应用的 HTTPS 来源需分别加入 Google Web 客户端的已授权 JavaScript 来源和 UC 的 `GOOGLE_ONE_TAP_ORIGINS`。配置 CSP 时按 [Google 接入要求](https://developers.google.com/identity/gsi/web/guides/get-google-api-clientid) 放行必要资源。另见 [FedCM 展示行为](https://developers.google.com/identity/gsi/web/guides/fedcm-migration)。
+- [组件测试](../../tests/google-one-tap.test.js) 使用本地 SDK 替身，覆盖重复实例、脚本失败、禁用、超时、卸载和重复回调。
 
 ## 单图上传
 
